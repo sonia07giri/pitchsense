@@ -1,0 +1,16 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+websockets==13.1
+sqlalchemy[asyncio]==2.0.35
+asyncpg==0.29.0
+pydantic-settings==2.5.2
+arq==0.26.1
+redis==5.0.8
+deepgram-sdk==3.7.0
+openai==1.47.0
+mediapipe==0.10.14
+opencv-python-headless==4.10.0.84
+numpy==1.26.4
+boto3==1.35.24
+python-multipart==0.0.9
+python-dotenv==1.0.1

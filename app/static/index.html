@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sales Pitch Analysis POC</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="topbar">
+        <div>
+          <div class="eyebrow">Local demo</div>
+          <h1>Sales Pitch Analysis</h1>
+          <p class="subtle">
+            Start a session, speak to the camera, and review the transcript, keyword hits,
+            confidence, facial signal, and factual accuracy after the session ends.
+          </p>
+        </div>
+        <div class="controls">
+          <label>
+            Salesperson
+            <input id="salespersonName" type="text" value="Demo Seller" />
+          </label>
+          <label>
+            Product
+            <select id="productId"></select>
+          </label>
+          <div class="button-row">
+            <button id="startBtn">Start session</button>
+            <button id="endBtn" class="secondary" disabled>End session</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="workspace">
+        <div class="stage">
+          <div class="video-wrap">
+            <video id="video" autoplay playsinline muted></video>
+            <div class="status-pill" id="statusPill">Idle</div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Live transcript</h2>
+              <div class="muted" id="sessionIdLabel">No session yet</div>
+            </div>
+            <div id="transcriptLog" class="log"></div>
+            <div class="manual-entry">
+              <input id="manualTranscript" type="text" placeholder="Type a transcript line and send it" />
+              <button id="sendTranscriptBtn" class="secondary" disabled>Send</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="sidebar">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Live analysis</h2>
+            </div>
+            <div class="metric-grid">
+              <div class="metric">
+                <span>Confidence</span>
+                <strong id="confidenceValue">-</strong>
+              </div>
+              <div class="metric">
+                <span>Engagement</span>
+                <strong id="engagementValue">-</strong>
+              </div>
+              <div class="metric">
+                <span>Expressiveness</span>
+                <strong id="expressivenessValue">-</strong>
+              </div>
+              <div class="metric">
+                <span>Gaze proxy</span>
+                <strong id="gazeValue">-</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Session report</h2>
+            </div>
+            <div id="reportBox" class="report-box">
+              End the session to load the report here.
+            </div>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>
