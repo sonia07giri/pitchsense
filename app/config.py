@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     accuracy_check_interval_seconds: int = 20   # how often the LLM accuracy pass runs
     video_frame_sample_hz: float = 2.0          # facial analysis: frames per second sampled
     enable_facial_analysis: bool = False        # set true after adding models/face_landmarker.task
+    facial_model_path: str = "models/face_landmarker.task"
 
     class Config:
         env_file = ".env"

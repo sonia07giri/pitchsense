@@ -17,7 +17,7 @@ class Session(Base):
     __tablename__ = "sessions"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     salesperson_name: Mapped[str] = mapped_column(String, nullable=True)
-    product_id: Mapped[str] = mapped_column(String)  # key into product_kb
+    product_id: Mapped[str] = mapped_column(String)  # pitch topic / product name entered by the user
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
     raw_media_url: Mapped[str] = mapped_column(String, nullable=True)  # object store path, set at session end
@@ -26,6 +26,16 @@ class Session(Base):
     facial_metrics: Mapped[list["FacialMetric"]] = relationship(back_populates="session")
     keyword_hits: Mapped[list["KeywordHit"]] = relationship(back_populates="session")
     accuracy_checks: Mapped[list["AccuracyCheck"]] = relationship(back_populates="session")
+    context: Mapped["SessionContext"] = relationship(back_populates="session", uselist=False)
+
+
+class SessionContext(Base):
+    __tablename__ = "session_contexts"
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sessions.id"), primary_key=True)
+    salesperson_role: Mapped[str] = mapped_column(String, nullable=True)
+    pitch_goal: Mapped[str] = mapped_column(String, nullable=True)
+
+    session: Mapped["Session"] = relationship(back_populates="context")
 
 
 class TranscriptEvent(Base):

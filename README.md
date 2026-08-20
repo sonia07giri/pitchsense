@@ -1,86 +1,209 @@
-# Sales Pitch Analysis POC
+# PitchPilot — Sales Pitch Analysis POC
 
-Real-time capture and scoring of a salesperson's video pitch: live transcript,
-keyword usage, rule-based confidence, facial engagement signals, and periodic
-LLM-based factual accuracy against a product fact sheet.
+PitchPilot is a browser-based sales rehearsal experience that captures a live
+pitch and returns realtime transcription, keyword coverage, delivery signals,
+camera-attention estimates, and an end-of-session coaching report.
+
+This repository is a proof of concept. Scores are coaching signals, not
+scientific measurements of confidence, emotion, honesty, or job performance.
+
+## Current user flow
+
+1. A setup modal asks for the salesperson's name and product/service.
+2. The browser requests camera and microphone access.
+3. The salesperson reviews the preview and explicitly starts the pitch.
+4. During the pitch, the UI displays:
+   - interim and final live transcription;
+   - captured product terms and extracted keyphrases;
+   - word count, speaking pace, and rule-based delivery score;
+   - facial engagement and camera-focus proxies when MediaPipe is enabled;
+   - periodic topic-relevance feedback.
+5. Ending the pitch flushes buffered transcription and the final evaluation
+   window, waits for the server acknowledgement, and then generates the report.
+
+Hover or keyboard-focus any live/report metric to see its scale, inputs, and
+calculation basis.
+
+Live confidence and pace are deliberately withheld while the scorer is
+calibrating. A provisional estimate appears only after at least 40 final words,
+3 final utterances, and 20 seconds observed from the first final utterance.
+In-session estimates remain explicitly provisional; the completed score is
+shown only after the user ends the session. Short pitches can still receive a
+completed report score after ending, but should be interpreted with less
+confidence because less evidence was available.
+
+## Architecture
+
+```text
+Browser microphone ──PCM16/16 kHz──> FastAPI WebSocket ──> Deepgram
+                                                │              │
+                                                │       interim/final text
+                                                │              │
+                                                ├── keyword/keyphrase extraction
+                                                ├── delivery scoring
+                                                ├── rolling relevance checks
+Browser camera ─────sampled JPEG frames─────────┤
+                                                └── MediaPipe worker threads
+                                                               │
+                                                        PostgreSQL events
+                                                               │
+                                                        session report API
+```
+
+Important files:
+
+- `app/static/`: modal setup, live pitch workspace, and report UI
+- `app/api/ws_session.py`: realtime WebSocket orchestration
+- `app/api/sessions.py`: session REST endpoints and report aggregation
+- `app/services/deepgram_client.py`: streaming speech-to-text client
+- `app/realtime/keyword_spotter.py`: configured matching plus keyphrase extraction
+- `app/realtime/confidence_scorer.py`: pace/filler-based delivery heuristic
+- `app/services/semantic_matcher.py`: embedding coverage with local fallback
+- `app/realtime/facial_worker.py`: MediaPipe blendshape-derived signals
+- `app/models/db.py`: PostgreSQL event models
+
+## Transcription and keyword accuracy
+
+Transcription uses Deepgram Nova-2 with smart formatting, interim results, and
+final utterances. The session product name and its meaningful tokens are sent
+as boosted vocabulary, which improves recognition of brands, acronyms, and
+model names such as `ASUS`, `TUF`, or `MIL-STD-810H` when included in the
+product description.
+
+Interim hypotheses are displayed in the browser but are not written to the
+database. Deepgram revises interim text frequently; persisting each revision
+previously added database latency to its callback and filled reports with
+duplicate partial phrases. Only final utterances are now persisted. At session
+end, the API sends Deepgram's `Finalize` control message and waits for the
+corresponding `from_finalize` result to finish processing before it acknowledges
+the browser or builds the report. A timeout is reported visibly instead of
+silently returning a truncated transcript.
+
+Facial analysis runs in bounded background tasks so camera inference cannot
+pause microphone-chunk ingestion. The browser explicitly resumes its audio
+context when the pitch begins.
+
+Keyword capture is hybrid:
+
+1. **Configured matching** detects the full product name, product-name tokens,
+   and sales-flow terms such as pricing, problem, solution, and next step.
+2. **Keyphrase extraction** surfaces high-signal phrases spoken during the
+   pitch, such as rugged/high-performance, advanced cooling, battery,
+   durability, processors, warranty, or competitive price language.
+3. **Concept coverage** recognizes synonyms. A salesperson does not need to
+   literally say "benefit" to receive benefit coverage; performance,
+   durability, efficiency, or improvement language can satisfy that concept.
+4. **Semantic coverage** uses OpenAI embeddings when available and falls back
+   to deterministic token/concept rules if the API is unavailable.
+
+Keyword extraction identifies important language; it does **not** prove that a
+spoken product claim is correct. Factual verification requires an approved,
+structured product knowledge base, which is a planned next step.
+
+## Report interpretation
+
+- **Overall score** uses accuracy at 45%, talking-point coverage at 25%,
+  confidence/delivery at 20%, and facial engagement at 10%. Missing components
+  are excluded and the remaining weights are normalized.
+- **Accuracy score** currently measures topic relevance, clarity, hedging, and
+  unsupported-looking language. It is not yet fact-sheet-grounded accuracy.
+- **Confidence/delivery score** is calculated from speaking pace at 45% and
+  clarity/filler control at 55%. The live value stays hidden until at least 40
+  final words, 3 final utterances, and 20 seconds have been observed.
+- **Transcription confidence** is stored separately from delivery confidence.
+  It reflects the speech recognizer's certainty and is not used as a judgment
+  of how confidently the salesperson spoke.
+- **Coverage** checks the product plus customer problem, value/benefits,
+  pricing/value, and next-step/call-to-action concepts.
+- **Facial score** is an experimental expression-derived proxy and intentionally
+  receives the lowest overall weight.
 
 ## Setup
 
+Copy the environment template and add credentials:
+
 ```bash
-cp .env.example .env   # fill in DEEPGRAM_API_KEY, OPENAI_API_KEY, S3 creds
+cp .env.example .env
 docker compose up --build
 ```
 
-API comes up on `localhost:8000`. Postgres and Redis are provisioned by
-compose. Tables are created automatically on API startup (`init_db()`) —
-swap for Alembic once past the POC stage.
+Open `http://localhost:8000`. Docker Compose provisions PostgreSQL and Redis.
+The POC creates tables automatically on API startup.
 
-## What's stubbed vs. working
+Environment variables:
 
-Working now, no external keys needed:
-- DB models and schema (`app/models/db.py`)
-- Keyword spotting (`app/realtime/keyword_spotter.py`)
-- Confidence scoring (`app/realtime/confidence_scorer.py`)
-- Session create/end REST endpoints (`app/api/sessions.py`)
-- WebSocket transport + video frame sampling loop (`app/api/ws_session.py`)
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Async PostgreSQL connection |
+| `REDIS_URL` | arq/Redis connection |
+| `DEEPGRAM_API_KEY` | Live transcription |
+| `OPENAI_API_KEY` | Embedding coverage and richer relevance checks |
+| `ENABLE_FACIAL_ANALYSIS` | Enables MediaPipe processing |
+| `FACIAL_MODEL_PATH` | Path to `face_landmarker.task` |
+| `S3_BUCKET` / S3 credentials | Reserved for media archival |
 
-Stubbed, needs wiring (marked `TODO` in each file):
-- Deepgram streaming connection (`app/services/deepgram_client.py`)
-- MediaPipe model file + validated landmark math (`app/realtime/facial_worker.py`)  
+The MediaPipe model is intentionally ignored by Git. Place it at
+`models/face_landmarker.task` or update `FACIAL_MODEL_PATH`.
 
+## Local development
 
-- LLM accuracy check response parsing + end-of-session report (`app/services/llm_eval.py`)
-- S3/Supabase upload (`app/storage/object_store.py`)
-- arq report job (`worker.py`)
+With PostgreSQL and Redis available:
 
-## Build order
+```bash
+uvicorn app.main:app --reload
+```
 
-Each step should produce something you can actually run and see working
-before moving to the next — don't build steps 5-6 on top of an unverified
-step 3.
+The manual transcript field in the UI can exercise keyword and report behavior
+without relying on microphone transcription. `scripts/mock_ws_client.py`
+provides a lightweight WebSocket smoke-test client.
 
-1. **Product KB** — `app/services/product_kb.py` already has one hardcoded
-   product. Add your real product(s), real fact sheets, real keyword lists
-   before anything else — every downstream step depends on this data existing.
+## Working versus incomplete
 
-2. **WebSocket transport smoke test** — confirm a client can connect to
-   `/ws/session/{id}`, send a fake `video_frame` message, and get a `facial`
-   event back (even with dummy data). Proves the loop works before any real
-   analysis logic is trusted.
+Working:
 
-3. **Deepgram streaming** — wire `deepgram_client.py` into `ws_session.py`'s
-   `audio_chunk` branch. Get live transcripts flowing to the client. This is
-   the single most important step — everything else (keywords, confidence,
-   accuracy) depends on transcript text existing.
+- modal setup and device-readiness flow;
+- browser PCM audio streaming and Deepgram transcription;
+- product vocabulary boosting;
+- exact keyword matching and dynamic keyphrase extraction;
+- synonym-aware talking-point coverage;
+- rule-based delivery metrics;
+- sampled MediaPipe facial processing;
+- persistence of transcript, keyword, facial, and accuracy events;
+- an independent periodic accuracy task plus report-time local fallback;
+- synchronous end-of-session report aggregation.
 
-4. **Keyword spotting + confidence scoring** — already implemented, just
-   needs real transcript text from step 3. This is your fastest path to a
-   visibly working demo: live transcript + keyword highlights + a confidence
-   number, no ML model required yet.
+Incomplete or intentionally provisional:
 
-5. **Facial analysis** — download a MediaPipe Face Landmarker `.task` model
-   file into `models/`, validate `facial_worker.py`'s blendshape math against
-   a few test recordings before trusting the engagement/expressiveness
-   numbers. Treat the current formula as a placeholder — tune or replace it.
+- approved product fact sheets and evidence-grounded claim verification;
+- validated scoring weights and thresholds;
+- word-level timestamp persistence for precise pause/WPM measurement;
+- `generate_report()` and the arq background report worker;
+- S3/raw-media archival;
+- Alembic database migrations;
+- authentication, authorization, rate limits, and retention controls;
+- automated benchmark and regression test suites.
 
-6. **Periodic accuracy check** — call `AccuracyScorer.flush_and_check()` on a
-   timer inside `ws_session.py` (every `config.accuracy_check_interval_seconds`),
-   push the result as an `accuracy` event. Parse and validate `llm_eval.py`'s
-   JSON response properly — currently returns the raw string.
+## Accuracy roadmap
 
-7. **End-of-session report** — implement `generate_report()` in `llm_eval.py`
-   and the `generate_session_report` arq job in `worker.py`. Aggregate
-   transcript + facial + keyword + accuracy data into a single coaching
-   summary. Not time-pressured — use a stronger model and a longer prompt
-   than the live accuracy checks.
+The recommended next milestone is a structured product profile containing
+approved claims, required talking points, prohibited claims, aliases, and
+domain terminology. Evaluation should then extract atomic spoken claims,
+retrieve supporting product evidence, classify each claim as supported,
+contradicted, or unverifiable, and calculate scores deterministically.
 
-## Known risks to validate early
+Before presenting scores as validated, build a labeled set of at least 30–50
+pitches and measure transcription word error rate, keyword precision/recall,
+claim-classification precision/recall, and score difference from human
+reviewers.
 
-- **MediaPipe blocks the event loop if called inline** — always route through
-  `run_in_executor` (already done in `video_pipeline.py`). Watch throughput if
-  you need more than 1-2 concurrent sessions.
-- **LLM accuracy checks are not instant.** They run on a timer, not per
-  sentence — don't build UI that implies per-word accuracy grading.
-- **The confidence-score formula is a placeholder.** Filler-word weighting and
-  the WPM band (110-160) are guesses — validate against real sales calls
-  before presenting the number as meaningful.
+## Known limitations
+
+- Background noise, microphone quality, accent, and uncommon terminology can
+  affect every downstream metric through transcription errors.
+- Dynamic keyphrase extraction is deliberately conservative but may still
+  surface an awkward phrase or miss an unseen domain term.
+- OpenAI calls currently use a synchronous client and should be moved off the
+  async request path before concurrency testing.
+- Facial formulas need calibration against recordings and must not be used to
+  infer honesty or personality.
+- The arq worker and storage adapter remain scaffolding.

@@ -4,12 +4,11 @@ maybe_run_check() on a timer (config.accuracy_check_interval_seconds) with the
 transcript accumulated since the last check.
 """
 from app.services.llm_eval import check_accuracy
-from app.services.product_kb import get_product
 
 
 class AccuracyScorer:
-    def __init__(self, product_id: str):
-        self.product = get_product(product_id)
+    def __init__(self, pitch_topic: str):
+        self.pitch_topic = pitch_topic
         self._buffer: list[str] = []
 
     def add_transcript(self, text: str):
@@ -20,4 +19,4 @@ class AccuracyScorer:
             return None
         window_text = " ".join(self._buffer)
         self._buffer = []
-        return check_accuracy(window_text, self.product["facts"])
+        return check_accuracy(window_text, self.pitch_topic)

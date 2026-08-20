@@ -3,92 +3,81 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Sales Pitch Analysis POC</title>
-    <link rel="stylesheet" href="/static/style.css" />
+    <meta name="theme-color" content="#08111f" />
+    <title>PitchPilot — Live sales coaching</title>
+    <link rel="stylesheet" href="/static/style.css?v=20260821a" />
   </head>
   <body>
+    <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+    <header class="app-header">
+      <a class="brand" href="/"><span class="brand-mark">P</span><span>PitchPilot</span></a>
+      <div class="header-session"><span class="live-dot" id="liveDot"></span><span id="headerStatus">Ready to practise</span></div>
+      <button id="endBtn" class="button button-danger button-small" disabled>End session</button>
+    </header>
+
     <main class="app-shell">
-      <section class="topbar">
-        <div>
-          <div class="eyebrow">Local demo</div>
-          <h1>Sales Pitch Analysis</h1>
-          <p class="subtle">
-            Start a session, speak to the camera, and review the transcript, keyword hits,
-            confidence, facial signal, and factual accuracy after the session ends.
-          </p>
-        </div>
-        <div class="controls">
-          <label>
-            Salesperson
-            <input id="salespersonName" type="text" value="Demo Seller" />
-          </label>
-          <label>
-            Product
-            <select id="productId"></select>
-          </label>
-          <div class="button-row">
-            <button id="startBtn">Start session</button>
-            <button id="endBtn" class="secondary" disabled>End session</button>
-          </div>
+      <section class="session-identity">
+        <div><p class="eyebrow">AI-powered pitch rehearsal</p><h1 id="welcomeTitle">Make every word land.</h1><p id="welcomeSubtitle" class="subtitle">Set up your pitch, then get live transcription and coaching as you speak.</p></div>
+        <div class="identity-chips">
+          <span class="identity-chip"><small>Speaker</small><strong id="setupNameValue">Not set</strong></span>
+          <span class="identity-chip"><small>Product</small><strong id="setupProductValue">Not set</strong></span>
         </div>
       </section>
 
       <section class="workspace">
-        <div class="stage">
-          <div class="video-wrap">
+        <div class="primary-column">
+          <div class="video-card">
             <video id="video" autoplay playsinline muted></video>
-            <div class="status-pill" id="statusPill">Idle</div>
+            <div class="video-placeholder" id="videoPlaceholder"><div class="camera-icon">◉</div><strong>Your camera preview will appear here</strong><span>Camera and microphone start only with your permission.</span></div>
+            <div class="video-topbar"><span class="status-pill" id="statusPill">Not started</span><span class="session-timer" id="sessionTimer">00:00</span></div>
+            <div class="video-bottombar"><div class="mic-level"><span id="micLevelFill"></span></div><span id="micLevelText">Microphone idle</span></div>
           </div>
-          <div class="panel">
-            <div class="panel-head">
-              <h2>Live transcript</h2>
-              <div class="muted" id="sessionIdLabel">No session yet</div>
-            </div>
-            <div id="transcriptLog" class="log"></div>
-            <div class="manual-entry">
-              <input id="manualTranscript" type="text" placeholder="Type a transcript line and send it" />
-              <button id="sendTranscriptBtn" class="secondary" disabled>Send</button>
-            </div>
+          <div class="action-bar" id="actionBar">
+            <div><strong id="actionTitle">Ready for your best pitch?</strong><span id="prepNote">Add your details to begin.</span></div>
+            <button id="setupBtn" class="button button-primary">Set up pitch</button>
+            <button id="startBtn" class="button button-primary" disabled>Start pitching</button>
           </div>
+          <section class="panel transcript-panel">
+            <div class="panel-head"><div><p class="section-kicker">What you are saying</p><h2>Live transcript</h2></div><div class="transcript-state" id="transcriptState"><span></span> Waiting</div></div>
+            <div id="liveTranscript" class="live-transcript" aria-live="polite"><p class="empty-copy">Your final transcript will build here in real time.</p></div>
+            <div id="interimTranscript" class="interim-transcript"></div>
+            <div class="manual-entry"><input id="manualTranscript" type="text" placeholder="Demo fallback: type a pitch line" /><button id="sendTranscriptBtn" class="button button-ghost" disabled>Send line</button></div>
+          </section>
         </div>
 
-        <aside class="sidebar">
-          <div class="panel">
-            <div class="panel-head">
-              <h2>Live analysis</h2>
-            </div>
+        <aside class="insights-column">
+          <section class="panel score-panel">
+            <div class="panel-head"><div><p class="section-kicker">Live coaching</p><h2>Delivery signals</h2></div><span class="analysis-badge" id="analysisBadge">Calibrating</span></div>
+            <div class="hero-score"><div class="score-ring has-tooltip" id="confidenceRing" tabindex="0" data-tooltip="How clear and comfortable your delivery sounds. Speak naturally—the score becomes more useful as your pitch develops." style="--score:0"><div><strong id="confidenceValue">—</strong><span>confidence</span></div></div><p id="confidenceHint">Start speaking. Confidence will appear after enough evidence is collected.</p></div>
             <div class="metric-grid">
-              <div class="metric">
-                <span>Confidence</span>
-                <strong id="confidenceValue">-</strong>
-              </div>
-              <div class="metric">
-                <span>Engagement</span>
-                <strong id="engagementValue">-</strong>
-              </div>
-              <div class="metric">
-                <span>Expressiveness</span>
-                <strong id="expressivenessValue">-</strong>
-              </div>
-              <div class="metric">
-                <span>Gaze proxy</span>
-                <strong id="gazeValue">-</strong>
-              </div>
+              <div class="metric has-tooltip" tabindex="0" data-tooltip="The number of words captured from your pitch so far."><span>Words</span><strong id="wordCountValue">0</strong></div><div class="metric has-tooltip" tabindex="0" data-tooltip="How quickly you are speaking. Aim for a pace that feels natural and easy to follow."><span>Pace</span><strong id="paceValue">—</strong><small>WPM</small></div>
+              <div class="metric has-tooltip" tabindex="0" data-tooltip="A helpful visual cue for how expressive and present you appear on camera."><span>Engagement</span><strong id="engagementValue">—</strong></div><div class="metric has-tooltip" tabindex="0" data-tooltip="A visual cue showing how consistently you appear focused toward the camera."><span>Camera focus</span><strong id="gazeValue">—</strong></div>
             </div>
-          </div>
-
-          <div class="panel">
-            <div class="panel-head">
-              <h2>Session report</h2>
-            </div>
-            <div id="reportBox" class="report-box">
-              End the session to load the report here.
-            </div>
-          </div>
+            <span class="sr-only" id="expressivenessValue">—</span><span class="sr-only" id="pitchStatusValue">Setup</span>
+          </section>
+          <section class="panel keyword-panel">
+            <div class="panel-head"><div><p class="section-kicker">Coverage</p><h2>Keywords captured</h2></div><strong class="keyword-count" id="keywordCount">0</strong></div>
+            <div id="keywordList" class="keyword-list"><p class="empty-copy">Relevant product and sales terms will appear here.</p></div>
+          </section>
+          <section class="panel activity-panel"><div class="panel-head"><h2>Coach activity</h2></div><div id="transcriptLog" class="activity-log"></div></section>
         </aside>
       </section>
+
+      <section class="panel report-panel" id="reportPanel" hidden><div class="panel-head"><div><p class="section-kicker">Your results</p><h2>Session report</h2></div><button id="newSessionBtn" class="button button-ghost">Practise again</button></div><div id="reportBox" class="report-box"></div></section>
     </main>
 
-    <script src="/static/app.js"></script>
+    <div class="modal-backdrop is-open" id="setupModal">
+      <section class="setup-modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <button class="modal-close" id="modalClose" aria-label="Close setup">×</button><div class="modal-icon">✦</div><p class="eyebrow">Create your practice session</p><h2 id="modalTitle">What are you pitching today?</h2><p class="modal-copy">We use these details to personalise keyword capture and feedback.</p>
+        <form id="setupForm">
+          <label for="nameInput">Your name</label><input id="nameInput" name="name" autocomplete="name" placeholder="e.g. Maya Sharma" required maxlength="80" />
+          <label for="productInput">Product or service</label><input id="productInput" name="product" placeholder="e.g. Acme Analytics Platform" required maxlength="160" />
+          <p class="form-error" id="formError" aria-live="polite"></p><button type="submit" class="button button-primary button-wide">Continue to camera check <span>→</span></button>
+        </form><p class="privacy-note">Your camera and microphone remain off until the next step.</p>
+      </section>
+    </div>
+    <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+    <div class="sr-only" id="sessionIdLabel">No session yet</div><div class="sr-only" id="speechDebug"></div><div class="sr-only" id="setupPrompt"></div><button class="sr-only" id="retryBtn" disabled>Repeat</button>
+    <script src="/static/app.js?v=20260821a"></script>
   </body>
 </html>
