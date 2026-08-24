@@ -102,14 +102,26 @@ structured product knowledge base, which is a planned next step.
 
 ## Report interpretation
 
-- **Overall score** uses accuracy at 45%, talking-point coverage at 25%,
-  confidence/delivery at 20%, and facial engagement at 10%. Missing components
-  are excluded and the remaining weights are normalized.
+- **Overall score** uses accuracy at 45%, talking-point coverage at 25%, and
+  confidence/delivery at 20%. Missing components are excluded and the remaining
+  weights are normalized. Facial delivery is already part of confidence, so it
+  is not counted a second time in the overall score.
 - **Accuracy score** currently measures topic relevance, clarity, hedging, and
-  unsupported-looking language. It is not yet fact-sheet-grounded accuracy.
-- **Confidence/delivery score** is calculated from speaking pace at 45% and
-  clarity/filler control at 55%. The live value stays hidden until at least 40
-  final words, 3 final utterances, and 20 seconds have been observed.
+  unsupported-looking language. The evaluator's raw result is multiplied by
+  transcript evidence, reaching full evidence at 40 eligible words. Filler and
+  humming sounds, immediate repeats, and excessive reuse of the same word do
+  not advance this threshold. Product names and model terms remain eligible.
+  Topic relevance is evaluated separately, so 40 unrelated English words do
+  not imply high accuracy. It is not yet fact-sheet-grounded accuracy.
+- **Confidence/delivery score** blends vocal delivery at 60% and facial delivery
+  at 40%. Vocal delivery uses speaking pace at 45% and clarity/filler control at
+  55%, with a penalty for immediate word repetition. Facial delivery uses gaze
+  at 50%, expressiveness at 30%, and engagement at 20%. The combined raw result
+  is multiplied by an evidence factor: eligible word count 70%,
+  observed duration 20%, and final utterance count 10%. Full evidence requires
+  at least 40 final words, 20 seconds, and 3 final utterances. This prevents a
+  silent or very short pitch from receiving an artificially high score. The
+  live value remains in a calibrating state until those minimums are met.
 - **Transcription confidence** is stored separately from delivery confidence.
   It reflects the speech recognizer's certainty and is not used as a judgment
   of how confidently the salesperson spoke.

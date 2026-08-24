@@ -306,10 +306,20 @@ function renderReport(report) {
   const summary = report.summary || {}; const coverage = summary.keyword_coverage || {};
   els.reportBox.replaceChildren();
   const grid = element("div", "report-summary-grid");
+  const confidenceLimited = ["limited_evidence", "no_speech"].includes(summary.confidence_status);
+  const confidenceLabel = confidenceLimited ? "Confidence · limited evidence" : "Confidence";
+  const confidenceHelp = confidenceLimited
+    ? "This pitch was too short for a dependable result. Confidence considers your speaking pace, clarity, eye contact, engagement, and expressiveness."
+    : "How your speaking pace, clarity, eye contact, engagement, and expressiveness came together.";
+  const accuracyLimited = ["limited_evidence", "no_speech"].includes(summary.accuracy_status);
+  const accuracyLabel = accuracyLimited ? "Accuracy · limited evidence" : "Accuracy";
+  const accuracyHelp = accuracyLimited
+    ? "Only a small amount of speech was available, so this accuracy result is provisional."
+    : "How relevant, clear, and dependable your product statements appeared during the pitch.";
   const reportMetrics = [
     ["Overall", summary.overall_score, true, "A quick view of how well your pitch came together across content, delivery, and presentation."],
-    ["Confidence", summary.confidence_score ?? summary.delivery_score, true, "How clear, steady, and comfortable your delivery sounded throughout the pitch."],
-    ["Accuracy", summary.accuracy_score, true, "How relevant, clear, and dependable your product statements appeared during the pitch."],
+    [confidenceLabel, summary.confidence_score ?? summary.delivery_score, true, confidenceHelp],
+    [accuracyLabel, summary.accuracy_score, true, accuracyHelp],
     ["Coverage", coverage.semantic_score ?? coverage.score, true, "How many important sales points you covered, such as customer value, pricing, and next steps."],
     ["Words", summary.word_count ?? 0, false, "The total number of words captured in your completed pitch."],
   ];
@@ -340,8 +350,8 @@ async function endSession() {
     state.websocket.send(JSON.stringify({ type: "end_pitch" }));
   }
   stopMedia();
-  await acknowledgement;
   await fetch(`/sessions/${state.sessionId}/end`, { method: "POST" });
+  await acknowledgement;
   if (state.websocket?.readyState === WebSocket.OPEN) state.websocket.close();
   const response = await fetch(`/sessions/${state.sessionId}/report`); if (!response.ok) throw new Error("Could not load the session report.");
   renderReport(await response.json()); setStatus("Session complete"); els.transcriptState.classList.remove("listening"); els.transcriptState.lastChild.textContent = " Complete";

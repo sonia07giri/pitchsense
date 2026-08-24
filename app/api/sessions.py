@@ -14,7 +14,7 @@ from app.models.db import (
     TranscriptEvent,
     async_session_maker,
 )
-from app.realtime.confidence_scorer import ConfidenceScorer, FILLER_WORDS
+from app.realtime.confidence_scorer import ConfidenceScorer, FILLER_WORDS, count_evidence_words
 from app.services.llm_eval import check_accuracy
 from app.services.semantic_matcher import score_semantic_coverage
 
@@ -141,12 +141,26 @@ async def get_report(session_id: uuid.UUID):
             accuracy_notes.append(fallback_result["notes"])
         accuracy_source = fallback_result.get("source", "report_fallback")
 
-    accuracy_score = _average(accuracy_results)
-    confidence_score = _confidence_from_events(transcript_events)
+    session_duration_ms = _session_duration_ms(session, transcript_events)
+    vocal_analysis = _confidence_from_events(
+        transcript_events,
+        final_transcript,
+        session_duration_ms,
+    )
+    facial_analysis = _facial_delivery_analysis(facial_metrics)
+    confidence_analysis = _combined_confidence(vocal_analysis, facial_analysis)
+    confidence_score = confidence_analysis["confidence_score"]
+    raw_accuracy_score = _average(accuracy_results)
+    accuracy_analysis = _evidence_adjusted_accuracy(
+        raw_accuracy_score,
+        transcript_analysis["evidence_word_count"],
+        transcript_analysis["word_count"],
+    )
+    accuracy_score = accuracy_analysis["accuracy_score"]
     transcription_confidence = _average(
         [event.confidence * 100 for event in transcript_events if event.is_final and event.confidence is not None]
     )
-    facial_score = _average([metric.engagement_score for metric in facial_metrics if metric.engagement_score is not None])
+    facial_score = facial_analysis["facial_delivery_score"]
     keyword_coverage_score = _score_from_items(len(mentioned_talking_points), len(required_talking_points))
     semantic_coverage_score = semantic_coverage["coverage_score"]
     overall_score = _weighted_overall(
@@ -171,8 +185,11 @@ async def get_report(session_id: uuid.UUID):
             "overall_score": overall_score,
             "accuracy_score": accuracy_score,
             "accuracy_source": accuracy_source,
+            "accuracy_status": accuracy_analysis["score_status"],
+            "accuracy_breakdown": accuracy_analysis,
             "confidence_score": confidence_score,
-            "confidence_status": "final" if confidence_score is not None else "unavailable",
+            "confidence_status": confidence_analysis["score_status"],
+            "confidence_breakdown": confidence_analysis,
             "delivery_score": confidence_score,
             "transcription_confidence": transcription_confidence,
             "facial_score": facial_score,
@@ -187,6 +204,7 @@ async def get_report(session_id: uuid.UUID):
             },
             "accuracy_notes": accuracy_notes,
             "word_count": transcript_analysis["word_count"],
+            "evidence_word_count": transcript_analysis["evidence_word_count"],
             "filler_word_count": transcript_analysis["filler_word_count"],
             "pause_count": transcript_analysis["pause_count"],
             "repeat_phrase_count": transcript_analysis["repeat_phrase_count"],
@@ -255,20 +273,102 @@ def _average(values: list[float]) -> float | None:
     return round(sum(values) / len(values), 1)
 
 
-def _confidence_from_events(events: list[TranscriptEvent]) -> float | None:
-    """Rebuild the 0-100 delivery confidence score from final utterances."""
+def _confidence_from_events(
+    events: list[TranscriptEvent],
+    final_transcript: str,
+    duration_ms: int,
+) -> dict:
+    """Score the completed Deepgram transcript against the actual session length."""
     final_events = sorted(
         (event for event in events if event.is_final and event.text.strip()),
         key=lambda event: event.ts_offset_ms,
     )
-    if not final_events:
-        return None
+    return ConfidenceScorer.score_text(
+        final_transcript,
+        duration_ms,
+        len(final_events),
+        live=False,
+    )
 
-    scorer = ConfidenceScorer()
-    result = None
-    for event in final_events:
-        result = scorer.score_chunk(event.text, event.ts_offset_ms)
-    return result["confidence_score"] if result else None
+
+def _session_duration_ms(session: SessionModel, events: list[TranscriptEvent]) -> int:
+    if session.ended_at and session.started_at:
+        return max(0, int((session.ended_at - session.started_at).total_seconds() * 1000))
+    return max((event.ts_offset_ms for event in events), default=0)
+
+
+def _evidence_adjusted_accuracy(
+    raw_score: float | None,
+    evidence_word_count: int,
+    total_word_count: int,
+) -> dict:
+    minimum_words = 40
+    evidence_factor = min(1.0, evidence_word_count / minimum_words)
+    score = round(raw_score * evidence_factor, 1) if raw_score is not None else None
+    if raw_score is None:
+        status = "unavailable"
+    elif evidence_word_count == 0:
+        status = "no_speech"
+    elif evidence_word_count < minimum_words:
+        status = "limited_evidence"
+    else:
+        status = "final"
+    return {
+        "accuracy_score": score,
+        "raw_accuracy_score": raw_score,
+        "evidence_factor": round(evidence_factor, 3),
+        "evidence_percent": round(evidence_factor * 100, 1),
+        "word_count": total_word_count,
+        "evidence_word_count": evidence_word_count,
+        "minimum_words": minimum_words,
+        "score_status": status,
+    }
+
+
+def _facial_delivery_analysis(metrics: list[FacialMetric]) -> dict:
+    engagement = _average([m.engagement_score for m in metrics if m.engagement_score is not None])
+    expressiveness = _average([m.expressiveness_score for m in metrics if m.expressiveness_score is not None])
+    gaze = _average([m.gaze_proxy_score for m in metrics if m.gaze_proxy_score is not None])
+    available = [value for value in (engagement, expressiveness, gaze) if value is not None]
+    if not available:
+        score = None
+    else:
+        weighted = []
+        if gaze is not None:
+            weighted.append((gaze, 0.50))
+        if engagement is not None:
+            weighted.append((engagement, 0.20))
+        if expressiveness is not None:
+            weighted.append((expressiveness, 0.30))
+        total_weight = sum(weight for _, weight in weighted)
+        score = round(sum(value * weight for value, weight in weighted) / total_weight, 1)
+    return {
+        "facial_delivery_score": score,
+        "gaze_score": gaze,
+        "engagement_score": engagement,
+        "expressiveness_score": expressiveness,
+        "frame_count": len(metrics),
+    }
+
+
+def _combined_confidence(vocal: dict, facial: dict) -> dict:
+    facial_score = facial["facial_delivery_score"]
+    raw_vocal_score = vocal["raw_delivery_score"]
+    if vocal["evidence_word_count"] == 0:
+        combined_raw = 0.0
+    elif facial_score is None:
+        combined_raw = raw_vocal_score
+    else:
+        combined_raw = (raw_vocal_score * 0.60) + (facial_score * 0.40)
+    score = round(combined_raw * vocal["evidence_factor"], 1)
+    return {
+        **vocal,
+        "confidence_score": score,
+        "combined_raw_score": round(combined_raw, 1),
+        "vocal_weight": 60.0 if facial_score is not None else 100.0,
+        "facial_weight": 40.0 if facial_score is not None else 0.0,
+        "facial": facial,
+    }
 
 
 def _score_from_items(value: int, total: int) -> float:
@@ -286,8 +386,7 @@ def _weighted_overall(summary: dict) -> float | None:
         components.append((summary["keyword_coverage_score"], 0.25))
     if summary.get("delivery_score") is not None:
         components.append((summary["delivery_score"], 0.20))
-    if summary.get("facial_score") is not None:
-        components.append((summary["facial_score"], 0.10))
+    # Facial delivery is already included in confidence; do not count it twice.
 
     if not components:
         return None
@@ -322,6 +421,7 @@ def _analyze_transcript(transcript_events: list[TranscriptEvent]) -> dict:
     final_events = [event for event in transcript_events if event.is_final]
     words = re.findall(r"[a-zA-Z']+", " ".join(event.text for event in final_events).lower())
     word_count = len(words)
+    evidence_word_count, excluded_evidence_word_count = count_evidence_words(words)
     filler_word_count = sum(1 for word in words if word in FILLER_WORDS)
     speech_rate_wpm = _speech_rate_wpm(final_events, word_count)
     pause_count = _count_pauses(final_events)
@@ -330,6 +430,8 @@ def _analyze_transcript(transcript_events: list[TranscriptEvent]) -> dict:
 
     return {
         "word_count": word_count,
+        "evidence_word_count": evidence_word_count,
+        "excluded_evidence_word_count": excluded_evidence_word_count,
         "filler_word_count": filler_word_count,
         "speech_rate_wpm": speech_rate_wpm,
         "pause_count": pause_count,
