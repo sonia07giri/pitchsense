@@ -22,7 +22,9 @@ from app.models.db import (
     FacialMetric,
     KeywordHit,
     Session as SessionModel,
+    SessionContext,
     TranscriptEvent,
+    TranscriptWord,
     async_session_maker,
 )
 from app.realtime.audio_pipeline import AudioPipeline
@@ -44,6 +46,16 @@ async def _persist_transcript_event(session_id: uuid.UUID, event: dict, confiden
                 ts_offset_ms=event["ts_offset_ms"],
             )
         )
+        await db.commit()
+
+
+async def _persist_transcript_words(session_id: uuid.UUID, words: list[dict]):
+    if not words:
+        return
+    async with async_session_maker() as db:
+        for item in words:
+            if item.get("word"):
+                db.add(TranscriptWord(session_id=session_id, **item))
         await db.commit()
 
 
@@ -121,6 +133,7 @@ async def _send_and_persist_transcript(
     is_final: bool,
     ts_offset_ms: int,
     confidence: float | None = None,
+    words: list[dict] | None = None,
 ):
     event = audio_pipeline.on_transcript(text, is_final, ts_offset_ms)
     await websocket.send_json({"type": "transcript", **event})
@@ -132,6 +145,7 @@ async def _send_and_persist_transcript(
     # for the live UI. Persisting every revision blocked the callback on a DB
     # commit and could delay final transcript processing.
     await _persist_transcript_event(session_id, event, confidence)
+    await _persist_transcript_words(session_id, words or [])
 
     for hit in event.get("keyword_hits", []):
         await websocket.send_json({"type": "keyword_hit", "ts_offset_ms": ts_offset_ms, **hit})
@@ -149,6 +163,7 @@ async def _handle_live_transcript(
     is_final: bool,
     confidence: float | None,
     ts_offset_ms: int,
+    words: list[dict],
 ):
     await _send_and_persist_transcript(
         websocket=websocket,
@@ -158,6 +173,7 @@ async def _handle_live_transcript(
         is_final=is_final,
         ts_offset_ms=ts_offset_ms,
         confidence=confidence,
+        words=words,
     )
 
 
@@ -194,6 +210,7 @@ async def _maybe_run_accuracy_check(
 async def ws_session(websocket: WebSocket, session_id: uuid.UUID):
     async with async_session_maker() as db:
         session = await db.get(SessionModel, session_id)
+        context = await db.get(SessionContext, session_id)
     if not session:
         await websocket.close(code=1008, reason="Session not found")
         return
@@ -202,7 +219,9 @@ async def ws_session(websocket: WebSocket, session_id: uuid.UUID):
     start_ms = int(time.time() * 1000)
     # The stored session topic is authoritative. Do not let a WebSocket query
     # parameter evaluate a session against a different product.
-    audio_pipeline = AudioPipeline(session.product_id)
+    product_description = context.pitch_goal if context and context.pitch_goal else ""
+    explicit_key_terms = context.salesperson_role if context and context.salesperson_role else ""
+    audio_pipeline = AudioPipeline(session.product_id, product_description, explicit_key_terms)
     deepgram_session: DeepgramLiveSession | None = None
     pitch_started = False
     pitch_ended = False
@@ -239,7 +258,7 @@ async def ws_session(websocket: WebSocket, session_id: uuid.UUID):
                     accuracy_task = asyncio.create_task(periodic_accuracy_loop())
                 if deepgram_session is None:
                     deepgram_session = DeepgramLiveSession(
-                        on_transcript=lambda text, is_final, confidence, ts_offset_ms: _handle_live_transcript(
+                        on_transcript=lambda text, is_final, confidence, ts_offset_ms, words: _handle_live_transcript(
                             websocket,
                             session_id,
                             audio_pipeline,
@@ -247,16 +266,10 @@ async def ws_session(websocket: WebSocket, session_id: uuid.UUID):
                             is_final,
                             confidence,
                             ts_offset_ms,
+                            words,
                         ),
                         on_error=lambda error: _send_system_message(websocket, error),
-                        keywords=[
-                            session.product_id,
-                            *[
-                                token
-                                for token in re.findall(r"[A-Za-z0-9-]+", session.product_id)
-                                if len(token) >= 3
-                            ],
-                        ],
+                        keywords=audio_pipeline.reference_keywords[:20],
                     )
                     started = await deepgram_session.start()
                     if not started:
@@ -314,18 +327,9 @@ async def ws_session(websocket: WebSocket, session_id: uuid.UUID):
                     continue
                 await deepgram_session.send_audio(audio_bytes)
 
-            elif msg["type"] == "transcript_test":
-                if not pitch_started:
-                    continue
-                await _send_and_persist_transcript(
-                    websocket=websocket,
-                    session_id=session_id,
-                    audio_pipeline=audio_pipeline,
-                    text=msg["text"],
-                    is_final=msg.get("is_final", True),
-                    ts_offset_ms=now_ms,
-                    confidence=msg.get("confidence"),
-                )
+            # Developer-only transcript_test injection is intentionally
+            # disabled for the user-facing POC. Restore the prior handler
+            # with the marked HTML and JavaScript controls if needed.
 
             elif msg["type"] == "force_accuracy_check":
                 if not pitch_started:

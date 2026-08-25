@@ -6,6 +6,8 @@ that cannot be known from the product name alone.
 """
 import re
 
+from app.services.text_normalization import normalized_phrase_present
+
 
 STOP_WORDS = {
     "about", "after", "also", "and", "are", "being", "combine", "combines", "consists", "could", "designed",
@@ -28,6 +30,10 @@ SIGNAL_TERMS = {
 
 
 class KeywordSpotter:
+    @staticmethod
+    def stop_words() -> set[str]:
+        return STOP_WORDS
+
     def __init__(self, keywords: list[str]):
         self.keywords = sorted(keywords, key=len, reverse=True)
         self._patterns = [
@@ -46,6 +52,17 @@ class KeywordSpotter:
                         "keyword": keyword,
                         "context": text[start:end].strip(),
                         "source": "configured",
+                    }
+                )
+
+        exact_keywords = {item["keyword"].casefold() for item in hits}
+        for keyword in self.keywords:
+            if keyword.casefold() not in exact_keywords and normalized_phrase_present(text, keyword):
+                hits.append(
+                    {
+                        "keyword": keyword,
+                        "context": text.strip(),
+                        "source": "normalized_equivalent",
                     }
                 )
 

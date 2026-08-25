@@ -7,8 +7,10 @@ from app.services.llm_eval import check_accuracy
 
 
 class AccuracyScorer:
-    def __init__(self, pitch_topic: str):
+    def __init__(self, pitch_topic: str, product_description: str = "", explicit_key_terms: str = ""):
         self.pitch_topic = pitch_topic
+        self.product_description = product_description
+        self.explicit_key_terms = explicit_key_terms
         self._buffer: list[str] = []
 
     def add_transcript(self, text: str):
@@ -19,4 +21,4 @@ class AccuracyScorer:
             return None
         window_text = " ".join(self._buffer)
         self._buffer = []
-        return check_accuracy(window_text, self.pitch_topic)
+        return check_accuracy(window_text, self.pitch_topic, self.product_description, self.explicit_key_terms)

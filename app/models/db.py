@@ -23,6 +23,7 @@ class Session(Base):
     raw_media_url: Mapped[str] = mapped_column(String, nullable=True)  # object store path, set at session end
 
     transcript_events: Mapped[list["TranscriptEvent"]] = relationship(back_populates="session")
+    transcript_words: Mapped[list["TranscriptWord"]] = relationship(back_populates="session")
     facial_metrics: Mapped[list["FacialMetric"]] = relationship(back_populates="session")
     keyword_hits: Mapped[list["KeywordHit"]] = relationship(back_populates="session")
     accuracy_checks: Mapped[list["AccuracyCheck"]] = relationship(back_populates="session")
@@ -48,6 +49,18 @@ class TranscriptEvent(Base):
     ts_offset_ms: Mapped[int] = mapped_column()  # ms from session start
 
     session: Mapped["Session"] = relationship(back_populates="transcript_events")
+
+
+class TranscriptWord(Base):
+    __tablename__ = "transcript_words"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sessions.id"), index=True)
+    word: Mapped[str] = mapped_column(String)
+    start_ms: Mapped[int] = mapped_column()
+    end_ms: Mapped[int] = mapped_column()
+    confidence: Mapped[float] = mapped_column(Float, nullable=True)
+
+    session: Mapped["Session"] = relationship(back_populates="transcript_words")
 
 
 class FacialMetric(Base):

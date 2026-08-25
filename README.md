@@ -9,7 +9,9 @@ scientific measurements of confidence, emotion, honesty, or job performance.
 
 ## Current user flow
 
-1. A setup modal asks for the salesperson's name and product/service.
+1. A setup modal requires the salesperson's name, product/service, and a
+   normal product description. An optional key-terms/specifications field lets
+   the user identify particular terms they explicitly want to practise.
 2. The browser requests camera and microphone access.
 3. The salesperson reviews the preview and explicitly starts the pitch.
 4. During the pitch, the UI displays:
@@ -20,6 +22,13 @@ scientific measurements of confidence, emotion, honesty, or job performance.
    - periodic topic-relevance feedback.
 5. Ending the pitch flushes buffered transcription and the final evaluation
    window, waits for the server acknowledgement, and then generates the report.
+
+The completed report presents a visual readiness score, icon-led metrics,
+on-camera and delivery signals, matched and missing product points, strengths,
+actionable coaching, recognition cautions, and an expandable full transcript.
+Rolling pace, pause, filler, pitch-order, word-confidence, and experimental
+blink analysis remain internal inputs used to choose those coaching messages;
+they are not exposed as an additional technical report section.
 
 Hover or keyboard-focus any live/report metric to see its scale, inputs, and
 calculation basis.
@@ -59,16 +68,17 @@ Important files:
 - `app/realtime/keyword_spotter.py`: configured matching plus keyphrase extraction
 - `app/realtime/confidence_scorer.py`: pace/filler-based delivery heuristic
 - `app/services/semantic_matcher.py`: embedding coverage with local fallback
+- `app/services/product_concepts.py`: atomic note parsing and four-state evidence matching
+- `app/services/text_normalization.py`: safe spoken/written specification equivalence
 - `app/realtime/facial_worker.py`: MediaPipe blendshape-derived signals
 - `app/models/db.py`: PostgreSQL event models
 
 ## Transcription and keyword accuracy
 
 Transcription uses Deepgram Nova-2 with smart formatting, interim results, and
-final utterances. The session product name and its meaningful tokens are sent
+final utterances. The product name plus meaningful description terms are sent
 as boosted vocabulary, which improves recognition of brands, acronyms, and
-model names such as `ASUS`, `TUF`, or `MIL-STD-810H` when included in the
-product description.
+model names such as ASUS, TUF, or MIL-STD-810H.
 
 Interim hypotheses are displayed in the browser but are not written to the
 database. Deepgram revises interim text frequently; persisting each revision
@@ -85,8 +95,10 @@ context when the pitch begins.
 
 Keyword capture is hybrid:
 
-1. **Configured matching** detects the full product name, product-name tokens,
-   and sales-flow terms such as pricing, problem, solution, and next step.
+1. **Reference matching** treats the description as supporting notes rather
+   than a script. Keyword targets come from the product name, optional explicit
+   key terms, and only unmistakably technical/high-value description terms
+   such as model numbers, acronyms, prices, or recognized feature language.
 2. **Keyphrase extraction** surfaces high-signal phrases spoken during the
    pitch, such as rugged/high-performance, advanced cooling, battery,
    durability, processors, warranty, or competitive price language.
@@ -96,24 +108,39 @@ Keyword capture is hybrid:
 4. **Semantic coverage** uses OpenAI embeddings when available and falls back
    to deterministic token/concept rules if the API is unavailable.
 
+Structured description lines are split into atomic concepts before matching.
+For example, `Battery: 5000mAh with 45W fast charging — full charge in under
+an hour` becomes three independently measurable concepts instead of one phrase.
+Each concept is classified as **exact**, **equivalent**, **probable**, or
+**missing**, with the nearby transcript evidence retained for probable matches.
+
 Keyword extraction identifies important language; it does **not** prove that a
 spoken product claim is correct. Factual verification requires an approved,
 structured product knowledge base, which is a planned next step.
 
+Specification matching normalizes natural spoken equivalents such as `12W`,
+`12 watts`, and `twelve watts`, plus hyphen and unit variations. Units remain
+meaning-sensitive: `12GB RAM` cannot satisfy a `12W` charging target. The raw
+transcript is preserved; normalization is used only for matching.
+
 ## Report interpretation
 
-- **Overall score** uses accuracy at 45%, talking-point coverage at 25%, and
-  confidence/delivery at 20%. Missing components are excluded and the remaining
+- **Overall score** uses accuracy at 40%, correct-pitch coverage at 35%, and
+  sales confidence at 25%. Missing components are excluded and the remaining
   weights are normalized. Facial delivery is already part of confidence, so it
   is not counted a second time in the overall score.
-- **Accuracy score** currently measures topic relevance, clarity, hedging, and
-  unsupported-looking language. The evaluator's raw result is multiplied by
+- **Accuracy score** evaluates the completed transcript once; rolling live
+  windows remain coaching events and are not averaged into the final grade. It
+  currently measures topic relevance, clarity, hedging, and
+  contradictions or unsupported-looking language. Missing description details
+  do not reduce accuracy because the description may be incomplete. The
+  evaluator's raw result is multiplied by
   transcript evidence, reaching full evidence at 40 eligible words. Filler and
   humming sounds, immediate repeats, and excessive reuse of the same word do
   not advance this threshold. Product names and model terms remain eligible.
   Topic relevance is evaluated separately, so 40 unrelated English words do
   not imply high accuracy. It is not yet fact-sheet-grounded accuracy.
-- **Confidence/delivery score** blends vocal delivery at 60% and facial delivery
+- **Sales confidence** first blends vocal delivery at 60% and facial delivery
   at 40%. Vocal delivery uses speaking pace at 45% and clarity/filler control at
   55%, with a penalty for immediate word repetition. Facial delivery uses gaze
   at 50%, expressiveness at 30%, and engagement at 20%. The combined raw result
@@ -121,14 +148,45 @@ structured product knowledge base, which is a planned next step.
   observed duration 20%, and final utterance count 10%. Full evidence requires
   at least 40 final words, 20 seconds, and 3 final utterances. This prevents a
   silent or very short pitch from receiving an artificially high score. The
-  live value remains in a calibrating state until those minimums are met.
+  live value remains in a calibrating state until those minimums are met. The
+  final result is adjusted by pitch relevance (65% coverage and 35% accuracy),
+  so fluent but off-topic speech cannot look highly confident. The raw
+  delivery-only result remains available to the report API, while the UI keeps
+  the presentation focused on user-friendly coaching.
+- **Readiness is gated**, not assigned from the overall average alone. "Pitch
+  ready" requires at least 75 accuracy and 65 coverage; "Nearly ready" requires
+  at least 60 accuracy and 45 coverage. Short evidence remains ungraded.
 - **Transcription confidence** is stored separately from delivery confidence.
   It reflects the speech recognizer's certainty and is not used as a judgment
   of how confidently the salesperson spoke.
-- **Coverage** checks the product plus customer problem, value/benefits,
-  pricing/value, and next-step/call-to-action concepts.
+- **Coverage** combines conservative product/key-term coverage at 60% with
+  semantic sales-point coverage at 40%. Generic grammatical English cannot
+  satisfy the product component, while incidental description wording does not
+  become a mandatory target.
 - **Facial score** is an experimental expression-derived proxy and intentionally
   receives the lowest overall weight.
+
+## Coaching benchmarks used by the POC
+
+These are configurable coaching reference bands, not validated psychological
+or hiring standards:
+
+- pace: 120–160 WPM is the comfortable target; above 180 WPM is flagged as rushed;
+- fillers: up to 5 per minute is comfortable, 6–12 is noticeable, and above 12 is distracting;
+- pauses: 0.6–1.2 seconds is treated as a natural idea-boundary reference;
+- camera-facing steadiness is labelled as a webcam proxy, never literal eye contact;
+- blink rate is displayed only as an experimental camera signal and is not
+  included as a stress, confidence, honesty, or readiness judgment.
+
+Deepgram word timestamps and word confidence are persisted for new sessions.
+They support 10-second rolling pace windows, pace variation, pause-duration
+distribution, filler rate per minute, and recognition cautions around technical
+specifications. Older sessions without word data fall back to utterance-level
+metrics and clearly show unavailable values rather than manufacturing precision.
+
+Pitch-order analysis reports the detected sequence of customer need, value,
+product proof, pricing, and next step. It can coach value-before-price and a
+clear closing ask without requiring the salesperson to recite a fixed script.
 
 ## Setup
 
@@ -165,9 +223,8 @@ With PostgreSQL and Redis available:
 uvicorn app.main:app --reload
 ```
 
-The manual transcript field in the UI can exercise keyword and report behavior
-without relying on microphone transcription. `scripts/mock_ws_client.py`
-provides a lightweight WebSocket smoke-test client.
+The developer-only manual transcript field is hidden from the user-facing UI.
+`scripts/mock_ws_client.py` provides a lightweight WebSocket smoke-test client.
 
 ## Working versus incomplete
 
@@ -176,8 +233,13 @@ Working:
 - modal setup and device-readiness flow;
 - browser PCM audio streaming and Deepgram transcription;
 - product vocabulary boosting;
-- exact keyword matching and dynamic keyphrase extraction;
+- atomic product-note parsing and exact/equivalent/probable/missing matching;
+- natural specification equivalence such as `12W` and `twelve watts`;
 - synonym-aware talking-point coverage;
+- Deepgram word timestamp/confidence persistence for new sessions;
+- rolling pace, filler-rate, and pause-duration coaching;
+- pitch-order analysis and friendly evidence-based coaching;
+- experimental informational blink-rate reporting;
 - rule-based delivery metrics;
 - sampled MediaPipe facial processing;
 - persistence of transcript, keyword, facial, and accuracy events;
@@ -188,12 +250,16 @@ Incomplete or intentionally provisional:
 
 - approved product fact sheets and evidence-grounded claim verification;
 - validated scoring weights and thresholds;
-- word-level timestamp persistence for precise pause/WPM measurement;
 - `generate_report()` and the arq background report worker;
 - S3/raw-media archival;
 - Alembic database migrations;
 - authentication, authorization, rate limits, and retention controls;
 - automated benchmark and regression test suites.
+
+Two-way sales metrics—including talk-to-listen ratio, objection handling,
+question cadence, customer mirroring, and speaker adaptation—remain outside the
+solo-pitch architecture. A later AI-customer mode should implement those with a
+separate interactive rubric rather than mixing them into solo readiness.
 
 ## Accuracy roadmap
 

@@ -9,7 +9,7 @@ from deepgram import DeepgramClient, LiveOptions, LiveTranscriptionEvents
 
 from app.config import settings
 
-TranscriptCallback = Callable[[str, bool, float | None, int], Awaitable[None]]
+TranscriptCallback = Callable[[str, bool, float | None, int, list[dict]], Awaitable[None]]
 ErrorCallback = Callable[[str], Awaitable[None]]
 
 
@@ -43,12 +43,23 @@ class DeepgramLiveSession:
         async def handle_transcript(_, result, **__):
             transcript = ""
             confidence = None
+            words: list[dict] = []
             try:
                 alternatives = getattr(result.channel, "alternatives", []) or []
                 if alternatives:
                     top = alternatives[0]
                     transcript = getattr(top, "transcript", "") or ""
                     confidence = getattr(top, "confidence", None)
+                    for item in getattr(top, "words", []) or []:
+                        read = item.get if isinstance(item, dict) else lambda name, default=None: getattr(item, name, default)
+                        words.append(
+                            {
+                                "word": read("punctuated_word", None) or read("word", ""),
+                                "start_ms": round(float(read("start", 0.0)) * 1000),
+                                "end_ms": round(float(read("end", 0.0)) * 1000),
+                                "confidence": read("confidence", None),
+                            }
+                        )
             except Exception as exc:  # pragma: no cover - defensive
                 await self._report_error(f"Failed to read Deepgram transcript result: {exc}")
                 return
@@ -62,7 +73,7 @@ class DeepgramLiveSession:
             is_final = bool(getattr(result, "is_final", False) or getattr(result, "speech_final", False))
             now_ms = int(asyncio.get_running_loop().time() * 1000)
             ts_offset_ms = now_ms - (self._started_ms or now_ms)
-            await self.on_transcript(transcript, is_final, confidence, ts_offset_ms)
+            await self.on_transcript(transcript, is_final, confidence, ts_offset_ms, words)
             # This is set only after the transcript callback has completed, so
             # callers know the final text has also been persisted.
             if from_finalize:

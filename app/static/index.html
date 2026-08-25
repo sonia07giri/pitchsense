@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#08111f" />
     <title>PitchPilot — Live sales coaching</title>
-    <link rel="stylesheet" href="/static/style.css?v=20260821a" />
+    <link rel="stylesheet" href="/static/style.css?v=20260824l" />
   </head>
   <body>
     <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -41,7 +41,10 @@
             <div class="panel-head"><div><p class="section-kicker">What you are saying</p><h2>Live transcript</h2></div><div class="transcript-state" id="transcriptState"><span></span> Waiting</div></div>
             <div id="liveTranscript" class="live-transcript" aria-live="polite"><p class="empty-copy">Your final transcript will build here in real time.</p></div>
             <div id="interimTranscript" class="interim-transcript"></div>
+            <!-- Developer-only transcript injection is intentionally hidden.
+            Restore this block with the marked app.js and ws_session.py hooks when manual testing is needed.
             <div class="manual-entry"><input id="manualTranscript" type="text" placeholder="Demo fallback: type a pitch line" /><button id="sendTranscriptBtn" class="button button-ghost" disabled>Send line</button></div>
+            -->
           </section>
         </div>
 
@@ -72,12 +75,15 @@
         <form id="setupForm">
           <label for="nameInput">Your name</label><input id="nameInput" name="name" autocomplete="name" placeholder="e.g. Maya Sharma" required maxlength="80" />
           <label for="productInput">Product or service</label><input id="productInput" name="product" placeholder="e.g. Acme Analytics Platform" required maxlength="160" />
+          <label for="descriptionInput">Product description</label><textarea id="descriptionInput" name="description" placeholder="Add key features, benefits, technical terms, target customer, pricing, or other facts the pitch should cover." required minlength="20" maxlength="2000"></textarea>
+          <label for="keyTermsInput">Key terms or specifications <span class="optional-label">Optional</span></label><input id="keyTermsInput" name="key_terms" placeholder="e.g. Ryzen 7, 144Hz, MIL-STD-810H, ₹79,990" maxlength="500" />
+          <p class="setup-helper">Only add terms you specifically want the pitch to cover. The product description remains supporting context, not a script.</p>
           <p class="form-error" id="formError" aria-live="polite"></p><button type="submit" class="button button-primary button-wide">Continue to camera check <span>→</span></button>
         </form><p class="privacy-note">Your camera and microphone remain off until the next step.</p>
       </section>
     </div>
     <div class="toast-region" id="toastRegion" aria-live="polite"></div>
     <div class="sr-only" id="sessionIdLabel">No session yet</div><div class="sr-only" id="speechDebug"></div><div class="sr-only" id="setupPrompt"></div><button class="sr-only" id="retryBtn" disabled>Repeat</button>
-    <script src="/static/app.js?v=20260821a"></script>
+    <script src="/static/app.js?v=20260824l"></script>
   </body>
 </html>
