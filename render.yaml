@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: pitchsense
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: DEEPGRAM_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ENABLE_FACIAL_ANALYSIS
+        value: "false"
+      - key: FACIAL_MODEL_PATH
+        value: models/face_landmarker.task

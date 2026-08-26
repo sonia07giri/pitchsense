@@ -197,7 +197,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Open `http://localhost:8000`. Docker Compose provisions PostgreSQL and Redis.
+Open `http://localhost:8000`. Docker Compose provisions PostgreSQL.
 The POC creates tables automatically on API startup.
 
 Environment variables:
@@ -205,19 +205,57 @@ Environment variables:
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | Async PostgreSQL connection |
-| `REDIS_URL` | arq/Redis connection |
 | `DEEPGRAM_API_KEY` | Live transcription |
 | `OPENAI_API_KEY` | Embedding coverage and richer relevance checks |
 | `ENABLE_FACIAL_ANALYSIS` | Enables MediaPipe processing |
 | `FACIAL_MODEL_PATH` | Path to `face_landmarker.task` |
-| `S3_BUCKET` / S3 credentials | Reserved for media archival |
 
 The MediaPipe model is intentionally ignored by Git. Place it at
 `models/face_landmarker.task` or update `FACIAL_MODEL_PATH`.
 
+## Deploy from GitHub on Render
+
+The included `render.yaml` creates a Docker web service that connects to a
+Supabase PostgreSQL database. Render supports the WebSocket used for live audio
+and serves the site over HTTPS, which browsers require for camera and
+microphone access outside localhost.
+
+Create a Supabase project first. In its **Connect** dialog, choose
+**Connection string**, select the shared **Session pooler** on port `5432`, and
+copy its URI. Do not use the Next.js/client-library instructions or the
+transaction pooler on port `6543` for this persistent SQLAlchemy application.
+
+1. Push the latest repository changes to GitHub.
+2. In Render, choose **New > Blueprint** and connect this repository.
+3. Select the `main` branch and apply the detected `render.yaml` Blueprint.
+4. Enter the Supabase Session pooler URI as `DATABASE_URL` and enter
+   `DEEPGRAM_API_KEY` when prompted. Enter `OPENAI_API_KEY` to enable the
+   optional AI evaluation, or leave it blank to use the local fallback.
+5. Wait for the `pitchsense` service to become available.
+6. Open the assigned `https://...onrender.com` URL. Confirm that `/health`
+   returns `{"status":"ok"}`, then run a test pitch.
+
+Never commit the Supabase URI, database password, or `.env`. Add secrets only
+through the Render dashboard. The application converts Supabase's standard
+`postgresql://` URI to the async SQLAlchemy driver automatically.
+
+The Blueprint uses Render's free web plan for evaluation. Free web services
+spin down after inactivity and can take time to wake. Supabase free projects
+can pause after low activity and do not include production backup guarantees.
+The POC has no authentication, rate limiting, retention policy, or production
+migrations and is not production-ready for sensitive or unrestricted traffic.
+
+Facial analysis is disabled in the hosted Blueprint because the ignored
+`face_landmarker.task` model is not in the repository. Transcription, delivery
+scoring, keyword coverage, and reports still work. To enable facial analysis
+later, package the model and set `ENABLE_FACIAL_ANALYSIS=true`.
+
+Every push to the connected branch triggers a new deployment. The Docker start
+command listens on Render's injected `PORT` value.
+
 ## Local development
 
-With PostgreSQL and Redis available:
+With PostgreSQL available:
 
 ```bash
 uvicorn app.main:app --reload
@@ -250,8 +288,6 @@ Incomplete or intentionally provisional:
 
 - approved product fact sheets and evidence-grounded claim verification;
 - validated scoring weights and thresholds;
-- `generate_report()` and the arq background report worker;
-- S3/raw-media archival;
 - Alembic database migrations;
 - authentication, authorization, rate limits, and retention controls;
 - automated benchmark and regression test suites.
@@ -284,4 +320,3 @@ reviewers.
   async request path before concurrency testing.
 - Facial formulas need calibration against recordings and must not be used to
   infer honesty or personality.
-- The arq worker and storage adapter remain scaffolding.

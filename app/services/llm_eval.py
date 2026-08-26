@@ -146,10 +146,3 @@ Return a JSON object:
         "flagged_claims": parsed.get("flagged_claims", []),
         "source": "openai",
     }
-
-
-def generate_report(session_data: dict) -> dict:
-    """End-of-session summary — not time-pressured, can use a stronger model + longer prompt."""
-    # TODO: build a prompt from session_data (full transcript, facial metrics, keyword hits,
-    # accuracy checks) and request a structured coaching summary.
-    raise NotImplementedError

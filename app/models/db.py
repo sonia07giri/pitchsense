@@ -20,8 +20,6 @@ class Session(Base):
     product_id: Mapped[str] = mapped_column(String)  # pitch topic / product name entered by the user
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
-    raw_media_url: Mapped[str] = mapped_column(String, nullable=True)  # object store path, set at session end
-
     transcript_events: Mapped[list["TranscriptEvent"]] = relationship(back_populates="session")
     transcript_words: Mapped[list["TranscriptWord"]] = relationship(back_populates="session")
     facial_metrics: Mapped[list["FacialMetric"]] = relationship(back_populates="session")

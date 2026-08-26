@@ -81,7 +81,6 @@ async def end_session(session_id: uuid.UUID):
             raise HTTPException(status_code=404, detail="Session not found")
         session.ended_at = datetime.utcnow()
         await db.commit()
-        # TODO: enqueue arq job here to generate the end-of-session report
         return {"status": "ended"}
 
 
