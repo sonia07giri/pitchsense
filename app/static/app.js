@@ -5,7 +5,7 @@ const state = {
   timerHandle: null, timerStartedAt: null, connected: false, pitchStarted: false,
   endAckResolver: null,
   setupComplete: false, liveWordCount: 0, keywords: new Set(),
-  setupData: { name: "", product: "", description: "", keyTerms: "" }, runtime: null,
+  setupData: { name: "", product: "", description: "", keyTerms: "" }, runtime: null, facialErrorShown: false,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -287,6 +287,10 @@ function handleMessage(message) {
     const guidance = score >= 80 ? "Clear, assured delivery. Keep this rhythm." : score >= 60 ? "Solid delivery. Slow slightly and reduce fillers." : "Take a breath, slow down, and land each point.";
     els.confidenceHint.textContent = `Live estimate only — ${guidance} Final scoring happens after you end the session.`;
   } else if (message.type === "facial") {
+    if (message.error && !state.facialErrorShown) {
+      state.facialErrorShown = true;
+      addActivity("Facial analysis", message.error);
+    }
     els.engagementValue.textContent = fmt(message.engagement_score); els.expressivenessValue.textContent = fmt(message.expressiveness_score); els.gazeValue.textContent = fmt(message.gaze_proxy_score);
   } else if (message.type === "accuracy") {
     addActivity("Relevance", `${fmt(message.accuracy_score)} — ${message.notes || "Window reviewed."}`);

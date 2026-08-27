@@ -1,6 +1,6 @@
-# PitchPilot — Sales Pitch Analysis POC
+# PitchSense — Sales Pitch Analysis POC
 
-PitchPilot is a browser-based sales rehearsal experience that captures a live
+PitchSense is a browser-based sales rehearsal experience that captures a live
 pitch and returns realtime transcription, keyword coverage, delivery signals,
 camera-attention estimates, and an end-of-session coaching report.
 
@@ -210,8 +210,8 @@ Environment variables:
 | `ENABLE_FACIAL_ANALYSIS` | Enables MediaPipe processing |
 | `FACIAL_MODEL_PATH` | Path to `face_landmarker.task` |
 
-The MediaPipe model is intentionally ignored by Git. Place it at
-`models/face_landmarker.task` or update `FACIAL_MODEL_PATH`.
+The MediaPipe model used by the application is stored at
+`models/face_landmarker.task`.
 
 ## Deploy from GitHub on Render
 
@@ -245,10 +245,9 @@ can pause after low activity and do not include production backup guarantees.
 The POC has no authentication, rate limiting, retention policy, or production
 migrations and is not production-ready for sensitive or unrestricted traffic.
 
-Facial analysis is disabled in the hosted Blueprint because the ignored
-`face_landmarker.task` model is not in the repository. Transcription, delivery
-scoring, keyword coverage, and reports still work. To enable facial analysis
-later, package the model and set `ENABLE_FACIAL_ANALYSIS=true`.
+Facial analysis is enabled in the hosted Blueprint and loads
+`models/face_landmarker.task`. It runs on the same Render instance as the API,
+so CPU and memory should be monitored when testing concurrent sessions.
 
 Every push to the connected branch triggers a new deployment. The Docker start
 command listens on Render's injected `PORT` value.
