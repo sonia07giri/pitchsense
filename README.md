@@ -67,7 +67,7 @@ Important files:
 - `app/services/deepgram_client.py`: streaming speech-to-text client
 - `app/realtime/keyword_spotter.py`: configured matching plus keyphrase extraction
 - `app/realtime/confidence_scorer.py`: pace/filler-based delivery heuristic
-- `app/services/semantic_matcher.py`: embedding coverage with local fallback
+- `app/services/semantic_matcher.py`: deterministic concept and token coverage
 - `app/services/product_concepts.py`: atomic note parsing and four-state evidence matching
 - `app/services/text_normalization.py`: safe spoken/written specification equivalence
 - `app/realtime/facial_worker.py`: MediaPipe blendshape-derived signals
@@ -105,8 +105,8 @@ Keyword capture is hybrid:
 3. **Concept coverage** recognizes synonyms. A salesperson does not need to
    literally say "benefit" to receive benefit coverage; performance,
    durability, efficiency, or improvement language can satisfy that concept.
-4. **Semantic coverage** uses OpenAI embeddings when available and falls back
-   to deterministic token/concept rules if the API is unavailable.
+4. **Concept coverage** uses deterministic token and synonym rules without an
+   external language-model API.
 
 Structured description lines are split into atomic concepts before matching.
 For example, `Battery: 5000mAh with 45W fast charging — full charge in under
@@ -206,7 +206,6 @@ Environment variables:
 |---|---|
 | `DATABASE_URL` | Async PostgreSQL connection |
 | `DEEPGRAM_API_KEY` | Live transcription |
-| `OPENAI_API_KEY` | Embedding coverage and richer relevance checks |
 | `ENABLE_FACIAL_ANALYSIS` | Enables MediaPipe processing |
 | `FACIAL_MODEL_PATH` | Path to `face_landmarker.task` |
 
@@ -229,8 +228,7 @@ transaction pooler on port `6543` for this persistent SQLAlchemy application.
 2. In Render, choose **New > Blueprint** and connect this repository.
 3. Select the `main` branch and apply the detected `render.yaml` Blueprint.
 4. Enter the Supabase Session pooler URI as `DATABASE_URL` and enter
-   `DEEPGRAM_API_KEY` when prompted. Enter `OPENAI_API_KEY` to enable the
-   optional AI evaluation, or leave it blank to use the local fallback.
+   `DEEPGRAM_API_KEY` when prompted.
 5. Wait for the `pitchsense` service to become available.
 6. Open the assigned `https://...onrender.com` URL. Confirm that `/health`
    returns `{"status":"ok"}`, then run a test pitch.
@@ -315,7 +313,5 @@ reviewers.
   affect every downstream metric through transcription errors.
 - Dynamic keyphrase extraction is deliberately conservative but may still
   surface an awkward phrase or miss an unseen domain term.
-- OpenAI calls currently use a synchronous client and should be moved off the
-  async request path before concurrency testing.
 - Facial formulas need calibration against recordings and must not be used to
   infer honesty or personality.

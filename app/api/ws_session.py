@@ -188,8 +188,7 @@ async def _maybe_run_accuracy_check(
     window_start_ms: int,
     now_ms: int,
 ) -> int:
-    # The OpenAI SDK used by the evaluator is synchronous. Keep it away from
-    # the realtime WebSocket event loop.
+    # Keep scoring work away from the realtime WebSocket event loop.
     result = await asyncio.to_thread(audio_pipeline.accuracy_scorer.flush_and_check)
     if not result:
         return window_start_ms

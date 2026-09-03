@@ -39,7 +39,6 @@ async def runtime_status():
     model_path = Path(settings.facial_model_path)
     return {
         "deepgram_configured": bool(settings.deepgram_api_key),
-        "openai_configured": bool(settings.openai_api_key),
         "facial_enabled": bool(settings.enable_facial_analysis),
         "facial_model_path": settings.facial_model_path,
         "facial_model_exists": model_path.exists(),

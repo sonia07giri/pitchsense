@@ -4,7 +4,6 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://poc:poc@localhost:5432/poc"
     deepgram_api_key: str = ""
-    openai_api_key: str = ""
 
     # tunables for the real-time pipeline
     accuracy_check_interval_seconds: int = 20   # how often the LLM accuracy pass runs

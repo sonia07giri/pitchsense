@@ -11,8 +11,6 @@ services:
         sync: false
       - key: DEEPGRAM_API_KEY
         sync: false
-      - key: OPENAI_API_KEY
-        sync: false
       - key: ENABLE_FACIAL_ANALYSIS
         value: "true"
       - key: FACIAL_MODEL_PATH
